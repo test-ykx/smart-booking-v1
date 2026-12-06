@@ -1,0 +1,165 @@
+name: 变更风险门禁
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+jobs:
+  risk-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 同步风险标签并核对当前提交审批
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RISK_GATE_APPROVER: ${{ vars.RISK_GATE_APPROVER }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            push|workflow_dispatch)
+              echo "初始化注册检查，非业务审批通过" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+            merge_group)
+              echo "合并队列继承 PR 审批结果" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+            pull_request) ;;
+            *) echo "无法识别门禁事件。"; exit 1 ;;
+          esac
+
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          RISK_LABELS = ("risk:low", "risk:medium", "risk:high")
+          APPROVAL_LABEL = "human-approved"
+          PROTECTED_PATHS = {"AGENTS.md", "docs/PRD.md", "docs/api-contract.yaml"}
+          MEDIUM_PATHS = {"backend/services/suggestions.py", "backend/services/booking_query.py"}
+
+          def report(message):
+              print(message, flush=True)
+              with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+                  print(message, file=summary)
+
+          def read_gh(*arguments):
+              response = subprocess.check_output(
+                  ["gh", "api", *arguments], text=True, encoding="utf-8"
+              )
+              return json.loads(response)
+
+          def pages(endpoint):
+              batches = read_gh("--paginate", "--slurp", endpoint)
+              return [item for batch in batches for item in batch]
+
+          def is_protected(path):
+              return path in PROTECTED_PATHS or path.startswith((".github/workflows/", "tests/acceptance/"))
+
+          def classify(path):
+              if is_protected(path):
+                  return 2
+              if path in {"README.md", "frontend/styles.css"} or path.startswith(("docs/", "prototype/")):
+                  return 0
+              if path in MEDIUM_PATHS or path.startswith(
+                  ("frontend/", "tests/unit/", "tests/e2e/", "artifacts/pr-evidence/")
+              ):
+                  return 1
+              return 2
+
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          repository = os.environ["GITHUB_REPOSITORY"]
+          number = str(event["number"])
+          prefix = f"repos/{repository}"
+
+          def current_pr():
+              current = read_gh(f"{prefix}/pulls/{number}")
+              if current["head"]["sha"] != event["pull_request"]["head"]["sha"]:
+                  raise SystemExit("PR 已有新提交，本次门禁结果不能用于审批。")
+              if current["state"] != "open":
+                  raise SystemExit("PR 已关闭，本次门禁结果不能用于审批。")
+              return current
+
+          pr = current_pr()
+          files = pages(f"{prefix}/pulls/{number}/files?per_page=100")
+          if not files or len(files) != pr["changed_files"]:
+              raise SystemExit("无法获得完整的 PR 变更文件清单，门禁阻断。")
+
+          level = 0
+          protected = False
+          for change in files:
+              path = change["filename"]
+              previous = change.get("previous_filename")
+              paths = (path, previous) if previous else (path,)
+              level = max(level, *(classify(item) for item in paths))
+              removed_test = (
+                  change["status"] == "removed" and path.startswith("tests/")
+              ) or (previous and previous.startswith("tests/"))
+              if removed_test or any(is_protected(item) for item in paths):
+                  protected = True
+                  level = 2
+
+          target_label = RISK_LABELS[level]
+          report(f"### 风险分级：{target_label}")
+          if protected:
+              report("**受保护治理/测试文件变更警告**：请核对是否已走独立契约或治理审批。")
+
+          pr = current_pr()
+          labels = {item["name"] for item in pr["labels"]}
+          remove = (labels & set(RISK_LABELS)) - {target_label}
+          invalidate = level > 0 and event["action"] == "synchronize"
+          if invalidate and APPROVAL_LABEL in labels:
+              remove.add(APPROVAL_LABEL)
+          command = ["gh", "pr", "edit", number, "--repo", repository]
+          changes = []
+          if target_label not in labels:
+              changes.extend(("--add-label", target_label))
+          if remove:
+              changes.extend(("--remove-label", ",".join(sorted(remove))))
+          if changes:
+              try:
+                  subprocess.run([*command, *changes], check=True)
+              except subprocess.CalledProcessError as error:
+                  report("同步 PR 标签失败，门禁阻断。请检查工作流写入权限和标签是否已创建。")
+                  raise SystemExit(error.returncode) from None
+          if invalidate:
+              report("检测到新提交，历史审批已自动失效，请审核最新 Commit 后重新签批")
+              raise SystemExit(1)
+          if level == 0:
+              current_pr()
+              report("低风险变更，自动放行。")
+              raise SystemExit(0)
+
+          owner = event["repository"]["owner"]
+          approver = owner["login"] if owner.get("type") == "User" else os.environ["RISK_GATE_APPROVER"]
+          if not approver:
+              raise SystemExit("未配置具名组织所有者，门禁阻断。")
+          short_sha = pr["head"]["sha"][:7]
+          if not re.fullmatch(r"[0-9a-f]{7}", short_sha):
+              raise SystemExit("无法识别当前提交短哈希，门禁阻断。")
+          approval = f"/approve {short_sha}"
+          approved = any(
+              comment.get("user")
+              and comment["user"]["login"].casefold() == approver.casefold()
+              and comment["body"] == approval
+              for comment in pages(f"{prefix}/issues/{number}/comments?per_page=100")
+          )
+          labels = {item["name"] for item in current_pr()["labels"]}
+          if approved and APPROVAL_LABEL in labels:
+              report("当前提交已获得指定所有者签批，人工门禁通过。")
+              raise SystemExit(0)
+          report(f"需要指定所有者先评论以下审批口令，再添加 {APPROVAL_LABEL} 标签。")
+          report(approval)
+          raise SystemExit(1)
+          PY

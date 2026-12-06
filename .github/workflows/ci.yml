@@ -1,0 +1,240 @@
+name: 项目持续集成
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ci-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: 安装依赖并验证一致性
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+      - name: 检查 Python 与前端源码
+        run: |
+          if [[ -d backend ]] && [[ -n "$(find backend -type f -name '*.py' -print -quit)" ]]; then
+            ruff check backend tests
+          fi
+          if [[ -d frontend/js ]]; then
+            find frontend/js -name '*.js' -print0 | xargs -0 -r -n 1 node --check
+          fi
+          if [[ -d frontend ]]; then
+            if grep -rIniE 'https?://|cdn' frontend/; then
+              echo "前端存在外部地址或 CDN 标记，请移除。"
+              exit 1
+            else
+              grep_status=$?
+              if [[ "$grep_status" != 1 ]]; then
+                exit "$grep_status"
+              fi
+            fi
+          fi
+      - name: 执行单元测试
+        run: |
+          if [[ -d tests/unit ]]; then
+            pytest -v tests/unit
+          elif [[ -d backend ]] && [[ -n "$(find backend -type f -name '*.py' -print -quit)" ]]; then
+            echo "已有后端源码，缺少 tests/unit，单元测试阻断。"
+            exit 1
+          else
+            echo "初始化检查，非业务验证" | tee -a "$GITHUB_STEP_SUMMARY"
+            pytest -v tests/test_init_sanity.py
+          fi
+      - name: 执行冻结的独立黑盒验收
+        run: |
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          export PYTEST_ADDOPTS="--import-mode=importlib"
+          export PYTHONDONTWRITEBYTECODE=1
+          python - <<'PY'
+          import ast
+          import os
+          import subprocess
+          from pathlib import Path
+
+          frozen_branch = "qa/slice2-acceptance-frozen"
+          frozen_root = Path("/tmp/qa_frozen")
+          preempt_test = "test_preempt_blackbox.py"
+          suggestions_test = "test_suggestions_blackbox.py"
+          integration_test = "test_integration_blackbox.py"
+
+          def has_implementation(path):
+              if not path.is_file():
+                  return False
+              tree = ast.parse(path.read_text(encoding="utf-8"))
+              for node in ast.walk(tree):
+                  if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                      continue
+                  body = [
+                      item for item in node.body
+                      if not isinstance(item, ast.Pass)
+                      and not (isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant))
+                  ]
+                  if body and not isinstance(body[0], ast.Raise) and not (
+                      len(body) == 1 and isinstance(body[0], ast.Return)
+                      and (body[0].value is None or isinstance(body[0].value, ast.Constant))
+                  ):
+                      return True
+              return False
+
+          def run_blackbox(root, files, full=False):
+              acceptance = root / "tests/acceptance"
+              paths = [acceptance / name for name in files]
+              missing = [str(path) for path in paths if not path.is_file()]
+              if missing:
+                  raise SystemExit("缺少独立黑盒验收用例：" + "、".join(missing))
+              targets = [acceptance] if full else paths
+              subprocess.run(["pytest", "-v", *map(str, targets)], check=True)
+
+          fetch = subprocess.run(
+              ["git", "fetch", "--quiet", "--no-tags", "origin", frozen_branch],
+              capture_output=True, text=True,
+              env={**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0"},
+          )
+          if fetch.returncode:
+              if f"couldn't find remote ref {frozen_branch}" not in fetch.stderr:
+                  raise SystemExit("冻结验收分支探测失败：" + fetch.stderr.strip())
+              print("远程冻结验收分支尚未创建。")
+          else:
+              frozen_root.mkdir()
+              archive = subprocess.check_output(
+                  ["git", "archive", "FETCH_HEAD"]
+              )
+              subprocess.run(["tar", "-x", "-C", str(frozen_root)], input=archive, check=True)
+              subprocess.run(["chmod", "-R", "a-w", str(frozen_root)], check=True)
+
+          local_acceptance = Path("tests/acceptance").is_dir()
+          full = (os.environ["GITHUB_EVENT_NAME"] == "merge_group" or local_acceptance) and all(
+              has_implementation(Path(f"backend/services/{name}.py"))
+              for name in ("preemption", "suggestions")
+          )
+          if full:
+              run_blackbox(
+                  frozen_root if not fetch.returncode else Path("."),
+                  [preempt_test, suggestions_test, integration_test],
+                  full=True,
+              )
+          elif not fetch.returncode:
+              head_branch = os.environ.get("GITHUB_HEAD_REF", "")
+              if head_branch.startswith("feat/slice2-preempt"):
+                  run_blackbox(frozen_root, [preempt_test])
+              elif head_branch.startswith("feat/slice2-suggestions"):
+                  run_blackbox(frozen_root, [suggestions_test])
+          PY
+      - name: 强制执行真实前后端端到端冒烟
+        if: ${{ !cancelled() && hashFiles('backend/main.py') != '' }}
+        run: |
+          smoke_test=tests/e2e/test_smoke_e2e.py
+          temp_dir=$(mktemp -d)
+          uvicorn_pid=
+          finish() {
+            result=$?
+            if [[ -n "$uvicorn_pid" ]]; then
+              kill "$uvicorn_pid" 2>/dev/null || true
+              wait "$uvicorn_pid" 2>/dev/null || true
+            fi
+            if [[ "$result" != 0 ]]; then
+              echo "真实前后端端到端冒烟失败。详情见任务日志。" >> "$GITHUB_STEP_SUMMARY"
+              if [[ -f "$temp_dir/uvicorn.log" ]]; then
+                cat "$temp_dir/uvicorn.log"
+              fi
+            fi
+            rm -rf -- "$temp_dir"
+            exit "$result"
+          }
+          trap finish EXIT
+          if [[ ! -f "$smoke_test" || ! -d frontend ]]; then
+            echo "已存在后端入口，必须提交端到端冒烟测试和前端目录。"
+            exit 1
+          fi
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          export SMART_BOOKING_BASE_URL=http://127.0.0.1:8765
+          export SMART_BOOKING_DB_PATH="$temp_dir/smoke.sqlite3"
+          export SMART_BOOKING_FIXED_NOW=2030-01-15T09:00+08:00
+          # pytest 在零用例时以非零状态退出。
+          pytest -q --collect-only "$smoke_test"
+          python -m playwright install --with-deps chromium
+          python -m uvicorn backend.main:app --host 127.0.0.1 --port 8765 \
+            > "$temp_dir/uvicorn.log" 2>&1 &
+          uvicorn_pid=$!
+          python - <<'PY'
+          import os
+          import time
+          from urllib.error import URLError
+          from urllib.request import urlopen
+
+          for _ in range(30):
+              try:
+                  with urlopen(os.environ["SMART_BOOKING_BASE_URL"] + "/", timeout=1) as response:
+                      if response.status == 200 and response.headers.get_content_type() == "text/html":
+                          break
+              except (URLError, TimeoutError):
+                  pass
+              time.sleep(1)
+          else:
+              raise SystemExit("后端未在回环地址提供前端 HTML 首页。")
+          PY
+          pytest -v "$smoke_test" --junitxml="$temp_dir/smoke.xml"
+          python - "$temp_dir/smoke.xml" <<'PY'
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          test_cases = ET.parse(sys.argv[1]).getroot().iter("testcase")
+          passed = sum(not any(case.find(kind) is not None for kind in ("failure", "error", "skipped"))
+                       for case in test_cases)
+          if not passed:
+              raise SystemExit("端到端冒烟必须实际通过至少一条用例。")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              print(f"真实端到端冒烟通过 {passed} 条用例。", file=summary)
+          PY
+
+  security-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: 检查已跟踪的数据库文件
+        run: |
+          tracked=$(git ls-files -- ':(icase)*.db' ':(icase)*.sqlite3')
+          if [[ -n "$tracked" ]]; then
+            printf '%s\n' "公开仓库不得跟踪数据库文件。" "$tracked"
+            exit 1
+          fi
+      - name: 阻断 Python 中高危静态分析发现
+        run: |
+          if [[ -d backend ]] && [[ -n "$(find backend -type f -name '*.py' -print -quit)" ]]; then
+            python -m pip install -r requirements-dev.txt
+            bandit -r backend -ll
+          else
+            echo "后端尚未创建，本次仅核查已跟踪数据库文件。"
+          fi
+          echo "常见密钥泄漏检查依托 GitHub 公开库原生 Secret Scanning，Bandit 用于 Python 静态分析。" \
+            >> "$GITHUB_STEP_SUMMARY"
