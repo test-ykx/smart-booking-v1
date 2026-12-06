@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>校园场地预约 · V1.0 原型</title>
+  <style>
+    :root{color-scheme:light;--ink:#182d32;--muted:#536a6a;--teal:#126b5c;--wash:#edf6f2;--line:#dce6e3;--paper:#f3f6f5;--sidebar:#123b37;--urgent:#954916;--urgent-bg:#fff0dd;font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+    *{box-sizing:border-box} body{margin:0;background:var(--paper);color:var(--ink);font-size:14px;line-height:1.55}
+    button,input,select,textarea{font:inherit} button{cursor:pointer} a{color:inherit} h1,h2,h3,p{margin:0}
+    :focus-visible{outline:3px solid #259682;outline-offset:3px} button[hidden],[hidden]{display:none!important}
+    .shell{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh}
+    .sidebar{padding:29px 20px;color:#eaf6f1;background:var(--sidebar);display:flex;flex-direction:column;gap:32px}
+    .brand{display:flex;align-items:center;gap:12px;padding:0 3px}.brand-mark{width:42px;height:42px;background:#d8f0de;color:#153f37;display:grid;place-items:center;border-radius:12px;font-weight:800;font-size:22px}.brand strong{display:block;font-size:17px;letter-spacing:.04em}.brand small{color:#b4d1c9}
+    .nav{display:grid;gap:8px}.nav a{padding:11px 13px;border-radius:8px;color:#cde6df;text-decoration:none}.nav a:hover,.nav a:first-child{background:#27534b;color:#fff}
+    .simulation{margin-top:auto;border-top:1px solid #40635e;padding-top:22px;display:grid;gap:12px}.simulation h2{font-size:15px}.simulation p{color:#b4d1c9;font-size:12px}.simulation label{font-size:12px;color:#e5f2ed}.simulation select{margin-top:4px;border-color:#577a72;background:#204d45;color:#fff}
+    main{width:100%;max-width:1540px;margin:0 auto;padding:32px 36px 48px}.page-head{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:20px}.page-head h1{font-size:clamp(26px,3vw,36px);letter-spacing:-.04em}.page-head p{color:var(--muted);margin-top:3px}
+    button{border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:8px 12px;font-weight:650;line-height:1.4}button:hover{border-color:#55988d;background:#f4faf8}button.primary{background:var(--teal);color:#fff;border-color:var(--teal);padding:10px 15px}button.primary:hover{background:#0e5649}button.danger{background:#963d2c;border-color:#963d2c;color:#fff}button.link-button{color:var(--teal);background:transparent;border-color:transparent;padding:5px 0;text-align:left}button.link-button:hover{text-decoration:underline}
+    .panel{border:1px solid var(--line);border-radius:15px;background:#fff;box-shadow:0 4px 14px #153f3710;padding:20px;margin-bottom:20px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.panel-head h2{font-size:19px;letter-spacing:.01em}.panel-head p{font-size:12px;color:var(--muted);margin-top:3px}.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted)}.legend span{display:flex;align-items:center;gap:5px}.dot{width:9px;height:9px;border-radius:50%;background:#47a487}.dot.urgent{background:#d28341}
+    .toolbar,.date-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.date-controls input{width:150px}.toolbar{justify-content:space-between;margin-bottom:14px}.schedule-scroll,.table-scroll{overflow-x:auto}.schedule-inner{min-width:660px}.schedule-line{display:grid;grid-template-columns:160px 1fr;align-items:center}.schedule-line+.schedule-line{border-top:1px solid var(--line)}.schedule-caption{padding:9px 8px 9px 0}.schedule-caption span{display:block;color:var(--muted);font-size:12px}.schedule-caption button{font-size:13px}.ticks{display:flex;justify-content:space-between;padding:0 1px 5px;color:var(--muted);font-variant-numeric:tabular-nums;font-size:11px}.track{height:44px;position:relative;background:repeating-linear-gradient(90deg,#f5faf8 0, #f5faf8 calc(100% / 7 - 1px),#e1eae7 calc(100% / 7 - 1px),#e1eae7 calc(100% / 7));border-radius:6px;margin:7px 0}.slot{position:absolute;top:5px;height:34px;padding:4px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;background:#d3eee2;border:1px solid #96cdb8;color:#154b3e;border-radius:5px}.slot.urgent{background:var(--urgent-bg);color:var(--urgent);border-color:#edba8c}
+    .filters{display:grid;grid-template-columns:1.4fr 1fr .85fr 1.2fr .85fr auto;align-items:end;gap:9px;margin-bottom:14px}.filters label,.fields label{display:grid;gap:4px;color:var(--muted);font-size:12px}.filters label{min-width:0}input,select,textarea{min-width:0;width:100%;border:1px solid #cbdad6;border-radius:7px;background:#fff;color:var(--ink);padding:7px 9px}textarea{resize:vertical;min-height:74px}input[type=date],input[type=time]{font-variant-numeric:tabular-nums}.table-scroll table{width:100%;border-collapse:collapse;min-width:735px}.table-scroll th{background:#f4f8f6;text-align:left;color:var(--muted);font-weight:650;font-size:12px;white-space:nowrap}.table-scroll th,.table-scroll td{padding:10px 9px;vertical-align:middle}.table-scroll tr+tr,.table-scroll tbody{border-top:1px solid var(--line)}.name-cell strong{display:block}.name-cell small,.subtle{color:var(--muted);font-size:12px}.history{background:#f6f7f7;color:#566464}.tag{border-radius:5px;background:var(--wash);color:#165849;padding:3px 7px;font-size:12px;white-space:nowrap}.tag.urgent{background:var(--urgent-bg);color:var(--urgent)}.tag.history-tag{background:#e8eceb;color:#485957}.nowrap{white-space:nowrap}.empty{text-align:center;color:var(--muted);padding:30px!important}
+    .toast{position:fixed;z-index:2;right:24px;bottom:24px;max-width:min(430px,calc(100% - 48px));color:#fff;background:#153f37;border-radius:9px;padding:11px 15px;box-shadow:0 4px 18px #0003}.toast:empty{display:none}
+    dialog{border:1px solid var(--line);border-radius:15px;width:min(590px,calc(100% - 28px));padding:22px;color:var(--ink);box-shadow:0 24px 80px #0d322d33}dialog::backdrop{background:#092f2b88}.dialog-title{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}.dialog-title h2{font-size:21px}.close{font-size:19px;padding:2px 8px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-bottom:12px}.fields .wide{grid-column:1/-1}.dialog-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px}.feedback{border:1px solid #eec9a7;background:#fffbf4;padding:11px 13px;border-radius:8px;color:#693d16}.feedback:empty{display:none}.feedback strong{display:block}.feedback code{font-size:11px}.feedback ul{padding-left:21px;margin:4px 0}.feedback .suggestions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.feedback .suggestions button{font-size:12px}.confirm-fields{margin-top:8px}.confirm-fields label{display:block;font-size:13px}.confirm-fields input[type=checkbox]{width:auto;vertical-align:middle}.confirm-fields textarea{margin-top:4px}.detail-body p+p{margin-top:9px}
+    @media(max-width:1120px){main{padding:25px 22px}.shell{grid-template-columns:190px minmax(0,1fr)}.sidebar{padding:25px 14px}.filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media(max-width:740px){.shell{display:block}.sidebar{padding:16px;gap:13px}.nav{grid-template-columns:repeat(2,1fr);gap:6px}.simulation{grid-template-columns:1fr 1fr;gap:7px 12px;margin:0;padding-top:10px}.simulation h2,.simulation p{grid-column:1/-1}main{padding:16px 10px 32px}.page-head{padding:0 4px}.page-head button{white-space:nowrap}.panel{padding:12px}.panel-head{align-items:flex-start}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="导航和模拟设置">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">校</span><div><strong>校园场地预约</strong><small>V1.0 交互原型</small></div></div>
+      <nav class="nav" aria-label="页面导航"><a href="#schedule">场地排期</a><a href="#bookings">预约记录</a></nav>
+      <section class="simulation" aria-labelledby="simulation-title">
+        <h2 id="simulation-title">模拟灰度</h2>
+        <label>高优抢占<select id="mode"><option value="off">关闭 · off</option><option value="canary">白名单 · canary</option><option value="all">全员 · all</option></select></label>
+        <label>模拟角色<select id="role"><option>普通教职工</option><option>教务处管理员</option></select></label>
+        <p>本机教学演示 · 无登录鉴权<br>样例及改动仅保存在当前页面。</p>
+      </section>
+    </aside>
+    <main>
+      <header class="page-head"><div><h1>场地调度台</h1><p>查看当日排期，预约、改期或取消场地。</p></div><button class="primary" id="open-create">＋ 新建预约</button></header>
+      <section class="panel" id="schedule" aria-labelledby="schedule-title">
+        <div class="panel-head"><div><h2 id="schedule-title">场地排期</h2><p>工作时段 08:00–22:00 · UTC+08:00</p></div><div class="legend" aria-label="排期图例"><span><i class="dot"></i>普通</span><span><i class="dot urgent"></i>高优</span></div></div>
+        <div class="toolbar"><div class="date-controls"><button id="day-before" aria-label="前一天">‹</button><label><input type="date" id="schedule-date" aria-label="排期日期"></label><button id="day-after" aria-label="后一天">›</button><button id="demo-date">演示日</button></div><span class="subtle" id="schedule-count" aria-live="polite"></span></div>
+        <div class="schedule-scroll" tabindex="0" aria-label="四间场地的时间轴"><div class="schedule-inner" id="timeline"></div></div>
+      </section>
+      <section class="panel" id="bookings" aria-labelledby="bookings-title">
+        <div class="panel-head"><div><h2 id="bookings-title">预约记录</h2><p id="record-count" aria-live="polite"></p></div></div>
+        <form class="filters" id="filters" aria-label="组合筛选">
+          <label>场地<select name="venue_id" id="filter-venue"><option value="">全部场地</option></select></label>
+          <label>日期<input name="date" type="date"></label>
+          <label>状态<select name="status"><option value="">全部状态</option><option value="active">有效</option><option value="cancelled">已取消</option><option value="preempted">已抢占</option></select></label>
+          <label>组织方<input name="organizer" placeholder="完整名称"></label>
+          <label>优先级<select name="priority"><option value="">全部优先级</option><option value="normal">普通</option><option value="urgent">高优</option></select></label>
+          <button type="reset">清除筛选</button>
+        </form>
+        <div class="table-scroll" tabindex="0" aria-label="预约记录表格">
+          <table><thead><tr><th scope="col">预约</th><th scope="col">场地</th><th scope="col">日期 / 时段</th><th scope="col">状态</th><th scope="col">优先级</th><th scope="col">操作</th></tr></thead><tbody id="record-rows"></tbody></table>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <dialog id="create-dialog" aria-labelledby="create-title">
+    <div class="dialog-title"><h2 id="create-title">新建预约</h2><button type="button" data-close class="close" aria-label="关闭新建预约">×</button></div>
+    <form id="create-form">
+      <div class="fields">
+        <label class="wide">预约标题<input name="title" required autofocus></label>
+        <label>组织方<input name="organizer" required></label><label>参与人数<input name="attendees" type="number" min="1" step="1" value="8" required></label>
+        <label>场地<select name="venue_id" id="create-venue" required></select></label><label>日期<input name="date" type="date" required></label>
+        <label>开始时间<input name="start" type="time" required></label><label>结束时间<input name="end" type="time" required></label>
+        <label>优先级<select name="priority"><option value="normal">普通</option><option value="urgent">高优抢占</option></select></label>
+      </div>
+      <div class="feedback" id="booking-feedback" aria-live="polite"></div>
+      <div class="confirm-fields" id="confirm-fields" hidden>
+        <label><input type="checkbox" name="confirm_preempt"> 确认抢占以上普通预约</label>
+        <label>抢占原因<textarea name="preempt_reason" placeholder="填写原因以保留仲裁记录"></textarea></label>
+      </div>
+      <div class="dialog-actions"><button type="button" data-close>返回</button><button class="primary" type="submit" id="save-booking">提交预约</button></div>
+    </form>
+  </dialog>
+  <dialog id="detail-dialog" aria-labelledby="detail-title">
+    <div class="dialog-title"><h2 id="detail-title">预约详情</h2><button type="button" data-close class="close" aria-label="关闭预约详情">×</button></div>
+    <div class="detail-body" id="details"></div>
+    <div class="dialog-actions"><button type="button" data-close>关闭</button><button type="button" class="danger" id="cancel-booking">取消预约</button></div>
+  </dialog>
+  <script>
+    'use strict';
+
+    const demoDate = '2030-01-15';
+    const openMinute = 8 * 60;
+    const closeMinute = 22 * 60;
+    const venues = [
+      {id: 1, name: '行政楼301会议室', capacity: 20},
+      {id: 2, name: 'AI实训室A', capacity: 40},
+      {id: 3, name: '学术报告厅', capacity: 120},
+      {id: 4, name: '创新研讨室', capacity: 12},
+    ];
+    const stateLabels = {active: '有效', cancelled: '已取消', preempted: '已抢占'};
+    const priorityLabels = {normal: '普通', urgent: '高优'};
+    const get = id => document.getElementById(id);
+    const scheduleDate = get('schedule-date');
+    const recordsForm = get('filters');
+    const createDialog = get('create-dialog');
+    const detailDialog = get('detail-dialog');
+    const form = get('create-form');
+    const feedback = get('booking-feedback');
+    const confirmFields = get('confirm-fields');
+    const venuesById = Object.fromEntries(venues.map(venue => [venue.id, venue]));
+    const stamp = (date, time) => `${date}T${time}+08:00`;
+    const day = value => value.slice(0, 10);
+    const time = value => value.slice(11, 16);
+    const compare = (left, right) => left.start_at.localeCompare(right.start_at) || left.id - right.id;
+    const span = booking => `${time(booking.start_at)}–${time(booking.end_at)}`;
+    const toMinutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+    const toTime = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    const escape = value => String(value).replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
+
+    function seed(id, venueId, title, organizer, attendees, start, end) {
+      return {id, venue_id: venueId, title, organizer, attendees, start_at: stamp(demoDate, start),
+        end_at: stamp(demoDate, end), status: 'active', priority: 'normal', preempted_by: null, preempt_reason: null};
+    }
+
+    const bookings = [
+      seed(1, 1, '教学协调会', '教务科', 12, '10:00', '11:00'),
+      seed(2, 2, '机器视觉实训', '实训中心', 24, '14:00', '15:30'),
+    ];
+    let nextId = 3;
+    let selectedBooking;
+    let cancellationArmed = false;
+    let matchesToPreempt = '';
+    let toastTimer;
+
+    function announce(message) {
+      get('toast').textContent = message;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { get('toast').textContent = ''; }, 5200);
+    }
+
+    function activeFor(venueId, date) {
+      return bookings.filter(booking => booking.venue_id === venueId && booking.status === 'active' && day(booking.start_at) === date).sort(compare);
+    }
+
+    function drawSchedule() {
+      const marks = Array.from({length: 8}, (_, i) => `<span>${toTime(openMinute + i * 120)}</span>`).join('');
+      const total = venues.reduce((count, venue) => count + activeFor(venue.id, scheduleDate.value).length, 0);
+      get('schedule-count').textContent = `${venues.length} 间场地 · ${total} 条有效预约`;
+      get('timeline').innerHTML = `<div class="schedule-line"><span>场地 / 容量</span><div class="ticks">${marks}</div></div>` + venues.map(venue => {
+        const slots = activeFor(venue.id, scheduleDate.value).map(booking => {
+          const width = closeMinute - openMinute;
+          const left = (toMinutes(time(booking.start_at)) - openMinute) / width * 100;
+          const length = (toMinutes(time(booking.end_at)) - toMinutes(time(booking.start_at))) / width * 100;
+          const label = escape(`${booking.title} · ${span(booking)}`);
+          return `<button class="slot ${booking.priority}" data-booking="${booking.id}" style="left:${left}%;width:${length}%" title="${label}" aria-label="${label}">${escape(booking.title)}</button>`;
+        }).join('');
+        return `<div class="schedule-line"><div class="schedule-caption"><button class="link-button" data-new-at="${venue.id}" title="预约此场地">${venue.name} ＋</button><span>${venue.capacity} 人</span></div><div class="track">${slots}</div></div>`;
+      }).join('');
+    }
+
+    function drawRecords() {
+      const filters = Object.fromEntries(new FormData(recordsForm));
+      const filtered = bookings.filter(booking => (!filters.venue_id || booking.venue_id === Number(filters.venue_id))
+        && (!filters.date || day(booking.start_at) === filters.date)
+        && (!filters.status || booking.status === filters.status)
+        && (!filters.organizer.trim() || booking.organizer === filters.organizer.trim())
+        && (!filters.priority || booking.priority === filters.priority)).sort(compare);
+      get('record-count').textContent = `${filtered.length} 条记录`;
+      get('record-rows').innerHTML = filtered.map(booking => {
+        const historical = booking.status !== 'active';
+        const reason = booking.preempt_reason ? ` · ${escape(booking.preempt_reason)}` : '';
+        return `<tr class="${historical ? 'history' : ''}"><td class="name-cell"><strong>${escape(booking.title)}</strong><small>${escape(booking.organizer)} · ${booking.attendees} 人${reason}</small></td>
+          <td>${venuesById[booking.venue_id].name}</td><td class="nowrap">${day(booking.start_at)}<br><small>${span(booking)}</small></td>
+          <td><span class="tag ${historical ? 'history-tag' : ''}">${stateLabels[booking.status]}</span></td><td><span class="tag ${booking.priority}">${priorityLabels[booking.priority]}</span></td>
+          <td><button class="link-button" data-booking="${booking.id}" aria-label="查看${escape(booking.title)}详情">详情</button></td></tr>`;
+      }).join('') || '<tr><td colspan="6" class="empty">当前筛选没有匹配的预约。</td></tr>';
+    }
+
+    function render() {
+      drawSchedule();
+      drawRecords();
+    }
+
+    function setDate(value) {
+      scheduleDate.value = value || demoDate;
+      recordsForm.elements.date.value = scheduleDate.value;
+      render();
+    }
+
+    function changeDay(offset) {
+      const date = new Date(`${scheduleDate.value}T00:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + offset);
+      setDate(date.toISOString().slice(0, 10));
+    }
+
+    function clearFeedback() {
+      feedback.replaceChildren();
+      confirmFields.hidden = true;
+      form.elements.confirm_preempt.checked = false;
+      form.elements.preempt_reason.value = '';
+      get('save-booking').textContent = '提交预约';
+      matchesToPreempt = '';
+    }
+
+    function openCreate(venueId) {
+      form.reset();
+      clearFeedback();
+      form.elements.date.value = scheduleDate.value;
+      form.elements.venue_id.value = venueId || recordsForm.elements.venue_id.value || venues[0].id;
+      form.elements.start.value = '10:00';
+      form.elements.end.value = '11:00';
+      createDialog.showModal();
+    }
+
+    function openDetails(bookingId) {
+      selectedBooking = bookings.find(booking => booking.id === bookingId);
+      const {title, organizer, attendees, venue_id, start_at, status, priority, preempted_by, preempt_reason} = selectedBooking;
+      get('details').innerHTML = `<p><strong>${escape(title)}</strong> · ${escape(organizer)} · ${attendees} 人</p>
+        <p>${venuesById[venue_id].name} · ${day(start_at)} ${span(selectedBooking)}</p><p>${priorityLabels[priority]} · ${stateLabels[status]}</p>`
+        + (status === 'preempted' ? `<p>抢占预约编号 ${preempted_by} · 原因：${escape(preempt_reason)}</p>` : '');
+      const cancelButton = get('cancel-booking');
+      cancelButton.hidden = status !== 'active';
+      cancelButton.textContent = '取消预约';
+      cancellationArmed = false;
+      detailDialog.showModal();
+    }
+
+    function computeSuggestions(request, active) {
+      const duration = toMinutes(time(request.end_at)) - toMinutes(time(request.start_at));
+      const suggestions = [];
+      let cursor = openMinute;
+      for (const booking of active) {
+        if (toMinutes(time(booking.start_at)) - cursor >= duration) suggestions.push(cursor);
+        cursor = Math.max(cursor, toMinutes(time(booking.end_at)));
+      }
+      if (closeMinute - cursor >= duration) suggestions.push(cursor);
+      const date = day(request.start_at);
+      return suggestions.slice(0, 3).map(start => ({venue_id: request.venue_id,
+        start_at: stamp(date, toTime(start)), end_at: stamp(date, toTime(start + duration))}));
+    }
+
+    function showError(code, message, conflicts = []) {
+      feedback.innerHTML = `<strong>${message}</strong><code>${code}</code>`
+        + (conflicts.length ? `<ul>${conflicts.map(booking => `<li>${span(booking)} ${escape(booking.title)}</li>`).join('')}</ul>` : '');
+    }
+
+    function showSuggestions(suggestions, request) {
+      const title = document.createElement('p');
+      title.textContent = suggestions.length ? '同日空闲建议 · 采纳时重新检查' : '当天没有能容纳该时长的空闲时段。';
+      feedback.append(title);
+      const buttons = document.createElement('div');
+      buttons.className = 'suggestions';
+      for (const suggestion of suggestions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = `采纳 ${span(suggestion)}`;
+        button.addEventListener('click', () => {
+          form.elements.start.value = time(suggestion.start_at);
+          form.elements.end.value = time(suggestion.end_at);
+          submitRequest({...request, ...suggestion});
+        });
+        buttons.append(button);
+      }
+      feedback.append(buttons);
+    }
+
+    function submitRequest(request) {
+      const venue = venuesById[request.venue_id];
+      if (!request.title || !request.organizer) return showError('VALIDATION_ERROR', '请填写预约标题和组织方。');
+      if (request.start_at >= request.end_at) return showError('INVALID_TIME_RANGE', '结束时间须晚于开始时间。');
+      if (time(request.start_at) < '08:00' || time(request.end_at) > '22:00') return showError('OUTSIDE_BOOKING_HOURS', '请选择当天 08:00–22:00 内的时段。');
+      if (request.attendees > venue.capacity) return showError('CAPACITY_EXCEEDED', `${venue.name}最多容纳 ${venue.capacity} 人。`);
+
+      const urgent = request.priority === 'urgent';
+      const flag = get('mode').value;
+      if (urgent && (flag === 'off' || (flag === 'canary' && get('role').value !== '教务处管理员'))) {
+        return showError('FEATURE_DISABLED', '当前模拟灰度设置下无法提交高优预约。');
+      }
+
+      const active = activeFor(venue.id, day(request.start_at));
+      const conflicts = active.filter(booking => booking.start_at < request.end_at && request.start_at < booking.end_at);
+      const urgentConflicts = conflicts.filter(booking => booking.priority === 'urgent');
+      const reason = form.elements.preempt_reason.value.trim();
+      if (conflicts.length && !urgent) {
+        showError('TIME_CONFLICT', '该场地的时段已被占用。', conflicts);
+        showSuggestions(computeSuggestions(request, active), request);
+        return;
+      }
+      if (urgentConflicts.length) return showError('URGENT_CONFLICT', '该时段已有高优预约。', urgentConflicts);
+      if (conflicts.length) {
+        const currentMatches = conflicts.map(booking => booking.id).join(',');
+        if (matchesToPreempt !== currentMatches || !form.elements.confirm_preempt.checked) {
+          matchesToPreempt = currentMatches;
+          form.elements.confirm_preempt.checked = false;
+          confirmFields.hidden = false;
+          get('save-booking').textContent = '提交抢占';
+          return showError('PREEMPT_CONFIRM_REQUIRED', '确认抢占前请核对受影响的普通预约。', conflicts);
+        }
+        if (!reason) return showError('PREEMPT_REASON_REQUIRED', '请填写抢占原因。', conflicts);
+      }
+
+      const booking = {...request, id: nextId++, status: 'active', preempted_by: null, preempt_reason: null};
+      for (const conflict of conflicts) {
+        Object.assign(conflict, {status: 'preempted', preempted_by: booking.id, preempt_reason: reason});
+      }
+      bookings.push(booking);
+      createDialog.close();
+      setDate(day(booking.start_at));
+      announce(conflicts.length ? `高优预约已创建，${conflicts.length} 条普通预约已抢占。` : `已预约 ${venue.name} · ${span(booking)}。`);
+    }
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const date = data.get('date');
+      submitRequest({venue_id: Number(data.get('venue_id')), title: data.get('title').trim(), organizer: data.get('organizer').trim(),
+        attendees: Number(data.get('attendees')), priority: data.get('priority'), start_at: stamp(date, data.get('start')),
+        end_at: stamp(date, data.get('end'))});
+    });
+
+    form.addEventListener('input', event => {
+      if (!['confirm_preempt', 'preempt_reason'].includes(event.target.name)) clearFeedback();
+    });
+    get('cancel-booking').addEventListener('click', event => {
+      if (!cancellationArmed) {
+        cancellationArmed = true;
+        event.currentTarget.textContent = '确认取消';
+        return;
+      }
+      selectedBooking.status = 'cancelled';
+      detailDialog.close();
+      render();
+      announce('预约已取消，时段已释放。');
+    });
+
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.hasAttribute('data-close')) button.closest('dialog').close();
+      if (button.dataset.booking) openDetails(Number(button.dataset.booking));
+      if (button.dataset.newAt) openCreate(Number(button.dataset.newAt));
+    });
+    get('open-create').addEventListener('click', () => openCreate());
+    get('day-before').addEventListener('click', () => changeDay(-1));
+    get('day-after').addEventListener('click', () => changeDay(1));
+    get('demo-date').addEventListener('click', () => setDate(demoDate));
+    scheduleDate.addEventListener('change', () => setDate(scheduleDate.value));
+    get('mode').addEventListener('change', () => announce(get('mode').value === 'off' ? '高优已关闭，保留历史记录及现有占用。' : '模拟灰度已更新。'));
+    recordsForm.addEventListener('input', drawRecords);
+    recordsForm.addEventListener('submit', event => event.preventDefault());
+    recordsForm.addEventListener('reset', () => requestAnimationFrame(drawRecords));
+
+    for (const venue of venues) {
+      get('filter-venue').add(new Option(venue.name, venue.id));
+      get('create-venue').add(new Option(`${venue.name}（${venue.capacity} 人）`, venue.id));
+    }
+    setDate(demoDate);
+  </script>
+</body>
+</html>

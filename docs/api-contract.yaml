@@ -1,0 +1,436 @@
+openapi: 3.0.3
+info:
+  title: 高校会议室／实训室智能预约与冲突仲裁系统
+  version: 1.0.0
+  description: |
+    本机教学演示。Slice 1 实现普通预约、排期和取消；Slice 2 启用高优请求、开关、建议及扩展筛选。
+    所有请求模型拒绝额外字段，所有错误使用统一 error 对象。集合 total 等于 items 的条数。
+    预约时间按 UTC+08:00 自然日解释，SQLite 存 UTC，API 收发严格使用 +08:00 的分钟精度。
+servers:
+  - url: http://127.0.0.1:{port}
+    variables:
+      port:
+        default: '8000'
+security: []
+x-system-rules:
+  R1: 新库幂等预置场地 1 行政楼301会议室（20 人）、2 AI实训室A（40 人）、3 学术报告厅（120 人）、4 创新研讨室（12 人）。
+  R2: 新库首次启动使用固定时钟的 UTC+08:00 日期。场地 1 预置 10:00–11:00 教学协调会（教务科、12 人），场地 2 预置 14:00–15:30 机器视觉实训（实训中心、24 人）。同库重启保留种子记录及其状态。
+  R11: 写请求使用 BEGIN IMMEDIATE 在同一事务读、检查、写。同场地同一空闲时段的并发普通创建恰好一条成功。
+  R19: 仅监听 127.0.0.1。虚构数据，无登录、鉴权或外部 CDN。角色及灰度均为模拟。
+paths:
+  /:
+    get:
+      operationId: getHome
+      summary: 提供本机演示页面
+      x-requirements: [R19]
+      responses:
+        '200':
+          description: 本机 HTML 首页
+          content:
+            text/html:
+              schema: {type: string}
+  /api/venues:
+    get:
+      operationId: listVenues
+      summary: 列出场地
+      x-requirements: [R1, R10]
+      responses:
+        '200':
+          description: 按场地 id 升序返回全部场地
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Venue'}
+                  total: {type: integer, minimum: 0}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /api/bookings:
+    get:
+      operationId: listBookings
+      summary: 查询排期或预约历史
+      description: |
+        参数均可省略，已提供条件按 AND 组合。未知查询键返回 VALIDATION_ERROR。
+        date 匹配 start_at 的本地日期。organizer 去首尾空白后区分大小写完整匹配。
+        Slice 1 支持 venue_id、date；Slice 2 增加 status、organizer、priority。
+        无匹配时返回空 items 和 total=0，未知 venue_id 返回 VENUE_NOT_FOUND。
+      x-requirements: [R2, R3, R10, R12, R16, R18]
+      parameters:
+        - name: venue_id
+          in: query
+          schema: {$ref: '#/components/schemas/PositiveId'}
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+            pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+          example: '2030-01-15'
+        - name: status
+          in: query
+          schema: {$ref: '#/components/schemas/BookingStatus'}
+        - name: organizer
+          in: query
+          schema: {$ref: '#/components/schemas/NonBlankText'}
+        - name: priority
+          in: query
+          schema: {$ref: '#/components/schemas/Priority'}
+      responses:
+        '200':
+          description: 匹配的预约，按 start_at、id 依次升序排序
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Booking'}
+                  total: {type: integer, minimum: 0}
+        '404': {$ref: '#/components/responses/VenueNotFound'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+    post:
+      operationId: createBooking
+      summary: 创建普通或高优预约
+      description: |
+        只允许同日本地时间 08:00–22:00 的正长度半开区间，按场地容量校验。起止倒挂优先于工作时段错误。
+        仅 active 记录占时段。相邻端点不重叠，独立场地互不冲突。
+        Slice 1 支持普通预约。Slice 2 的高优路径先检查开关，再判定高优冲突，再判断普通抢占确认及原因。
+        无冲突的高优请求无需确认与原因。抢占中的全部普通状态更新与高优创建共用同一事务，失败整体回滚。
+        建议仅反映冲突检查时的空闲快照，采纳时重新提交本操作并重新检查冲突。
+      x-requirements: [R4, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R17, R20]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BookingCreate'}
+      responses:
+        '201':
+          description: 新建活动预约，返回完整记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Booking'}
+        '403':
+          description: 当前开关模式不允许该模拟角色提交高优预约
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [error]
+                properties:
+                  error:
+                    allOf:
+                      - $ref: '#/components/schemas/ErrorData'
+                      - properties:
+                          code: {type: string, enum: [FEATURE_DISABLED]}
+                          details: {$ref: '#/components/schemas/EmptyDetails'}
+        '404': {$ref: '#/components/responses/VenueNotFound'}
+        '409':
+          description: 普通时间冲突、高优相撞或抢占待确认
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [error]
+                properties:
+                  error:
+                    allOf:
+                      - $ref: '#/components/schemas/ErrorData'
+                      - oneOf:
+                          - properties:
+                              code: {type: string, enum: [TIME_CONFLICT]}
+                              details: {$ref: '#/components/schemas/TimeConflictDetails'}
+                          - properties:
+                              code: {type: string, enum: [URGENT_CONFLICT, PREEMPT_CONFIRM_REQUIRED]}
+                              details: {$ref: '#/components/schemas/ConflictDetails'}
+        '422':
+          description: 字段校验、工作时段、容量、起止顺序或抢占原因无效
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [error]
+                properties:
+                  error:
+                    allOf:
+                      - $ref: '#/components/schemas/ErrorData'
+                      - oneOf:
+                          - properties:
+                              code:
+                                type: string
+                                enum: [VALIDATION_ERROR, OUTSIDE_BOOKING_HOURS, INVALID_TIME_RANGE, PREEMPT_REASON_REQUIRED]
+                              details: {$ref: '#/components/schemas/EmptyDetails'}
+                          - properties:
+                              code: {type: string, enum: [CAPACITY_EXCEEDED]}
+                              details: {$ref: '#/components/schemas/CapacityDetails'}
+  /api/bookings/{booking_id}/cancel:
+    post:
+      operationId: cancelBooking
+      summary: 逻辑取消预约
+      description: |
+        active 转为 cancelled，释放其占用。重复取消同一条 cancelled 预约返回原记录。
+        被抢占记录维持 preempted，其关联和原因保留。取消高优预约不恢复它曾抢占的记录。
+      x-requirements: [R5, R10, R16]
+      parameters:
+        - name: booking_id
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/PositiveId'}
+      requestBody:
+        description: 可省略请求体，也可发送空 JSON 对象
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmptyDetails'}
+      responses:
+        '200':
+          description: 返回状态为 cancelled 的预约记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Booking'}
+        '404':
+          description: 预约不存在
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [error]
+                properties:
+                  error:
+                    allOf:
+                      - $ref: '#/components/schemas/ErrorData'
+                      - properties:
+                          code: {type: string, enum: [BOOKING_NOT_FOUND]}
+                          details: {$ref: '#/components/schemas/EmptyDetails'}
+        '409':
+          description: 被抢占记录保留原审计状态
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [error]
+                properties:
+                  error:
+                    allOf:
+                      - $ref: '#/components/schemas/ErrorData'
+                      - properties:
+                          code: {type: string, enum: [BOOKING_PREEMPTED]}
+                          details: {$ref: '#/components/schemas/EmptyDetails'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+  /api/feature-flags:
+    get:
+      operationId: getFeatureFlags
+      summary: 读取模拟灰度模式
+      x-requirements: [R10, R13, R19, R20]
+      responses:
+        '200': {$ref: '#/components/responses/CurrentFlags'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+    post:
+      operationId: setFeatureFlags
+      summary: 切换模拟灰度模式
+      description: |
+        本机无鉴权，模拟角色仅影响高优创建。写入 SQLite 后返回已保存值，同库重启保留。
+        切回 off 完成时立即阻断新的高优创建和抢占。历史抢占记录及已有高优占用均保留。
+      x-requirements: [R10, R13, R19, R20]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FeatureFlags'}
+      responses:
+        '200': {$ref: '#/components/responses/CurrentFlags'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+components:
+  schemas:
+    PositiveId: {type: integer, minimum: 1}
+    NonBlankText:
+      type: string
+      pattern: '\S'
+      description: 去掉首尾空白后至少含一个字符
+    LocalMinute:
+      type: string
+      pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]\+08:00$'
+      description: 必须是实际日历日期的本地分钟，格式 YYYY-MM-DDTHH:mm+08:00
+      example: '2030-01-15T10:00+08:00'
+    Priority:
+      type: string
+      enum: [normal, urgent]
+    BookingStatus:
+      type: string
+      enum: [active, cancelled, preempted]
+    Venue:
+      type: object
+      additionalProperties: false
+      required: [id, name, capacity]
+      properties:
+        id: {$ref: '#/components/schemas/PositiveId'}
+        name: {$ref: '#/components/schemas/NonBlankText'}
+        capacity: {type: integer, minimum: 1}
+    BookingCreate:
+      type: object
+      additionalProperties: false
+      required: [venue_id, title, organizer, attendees, start_at, end_at]
+      properties:
+        venue_id: {$ref: '#/components/schemas/PositiveId'}
+        title: {$ref: '#/components/schemas/NonBlankText'}
+        organizer: {$ref: '#/components/schemas/NonBlankText'}
+        attendees: {type: integer, minimum: 1}
+        start_at: {$ref: '#/components/schemas/LocalMinute'}
+        end_at: {$ref: '#/components/schemas/LocalMinute'}
+        priority:
+          allOf:
+            - $ref: '#/components/schemas/Priority'
+          default: normal
+        role:
+          type: string
+          description: 可省略的模拟角色。canary 只允许精确字符串「教务处管理员」，其余角色返回 FEATURE_DISABLED。
+        confirm_preempt: {type: boolean, default: false}
+        preempt_reason:
+          type: string
+          description: 确认抢占时必填，去首尾空白后为空或省略触发 PREEMPT_REASON_REQUIRED。
+    Booking:
+      type: object
+      additionalProperties: false
+      required: [id, venue_id, title, organizer, attendees, start_at, end_at, status, priority, preempted_by, preempt_reason]
+      properties:
+        id: {$ref: '#/components/schemas/PositiveId'}
+        venue_id: {$ref: '#/components/schemas/PositiveId'}
+        title: {$ref: '#/components/schemas/NonBlankText'}
+        organizer: {$ref: '#/components/schemas/NonBlankText'}
+        attendees: {type: integer, minimum: 1}
+        start_at: {$ref: '#/components/schemas/LocalMinute'}
+        end_at: {$ref: '#/components/schemas/LocalMinute'}
+        status: {$ref: '#/components/schemas/BookingStatus'}
+        priority: {$ref: '#/components/schemas/Priority'}
+        preempted_by:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 抢占该记录的新预约 id，仅 preempted 状态有值。
+        preempt_reason:
+          type: string
+          pattern: '\S'
+          nullable: true
+          description: 去除首尾空白的抢占原因，仅 preempted 状态有值。
+    FeatureFlags:
+      type: object
+      additionalProperties: false
+      required: [ENABLE_URGENT_PREEMPT]
+      properties:
+        ENABLE_URGENT_PREEMPT:
+          type: string
+          enum: ['off', canary, all]
+          default: 'off'
+          description: |
+            off 阻断所有新增高优。canary 仅允许模拟角色「教务处管理员」。all 允许所有模拟角色及未指定角色。
+            三种模式均不限制普通预约。此规则仅用于本机演示。
+    ErrorData:
+      type: object
+      additionalProperties: false
+      required: [code, message, details]
+      properties:
+        code: {type: string}
+        message: {$ref: '#/components/schemas/NonBlankText'}
+        details: {type: object}
+    EmptyDetails: {type: object, additionalProperties: false}
+    Conflict:
+      type: object
+      additionalProperties: false
+      required: [id, venue_id, title, start_at, end_at, priority]
+      properties:
+        id: {$ref: '#/components/schemas/PositiveId'}
+        venue_id: {$ref: '#/components/schemas/PositiveId'}
+        title: {$ref: '#/components/schemas/NonBlankText'}
+        start_at: {$ref: '#/components/schemas/LocalMinute'}
+        end_at: {$ref: '#/components/schemas/LocalMinute'}
+        priority: {$ref: '#/components/schemas/Priority'}
+    Suggestion:
+      type: object
+      additionalProperties: false
+      required: [venue_id, start_at, end_at]
+      properties:
+        venue_id: {$ref: '#/components/schemas/PositiveId'}
+        start_at: {$ref: '#/components/schemas/LocalMinute'}
+        end_at: {$ref: '#/components/schemas/LocalMinute'}
+    ConflictDetails:
+      type: object
+      additionalProperties: false
+      required: [conflicts]
+      properties:
+        conflicts:
+          type: array
+          minItems: 1
+          description: 按开始时间、id 升序。URGENT_CONFLICT 仅列活动高优冲突，PREEMPT_CONFIRM_REQUIRED 列全部冲突普通预约。
+          items: {$ref: '#/components/schemas/Conflict'}
+    TimeConflictDetails:
+      type: object
+      additionalProperties: false
+      required: [conflicts]
+      description: Slice 1 仅返回 conflicts。Slice 2 同时返回 suggestions，无候选时为 []。
+      x-slice-2-required: [conflicts, suggestions]
+      properties:
+        conflicts:
+          type: array
+          minItems: 1
+          description: 按开始时间、id 升序列出全部活动冲突
+          items: {$ref: '#/components/schemas/Conflict'}
+        suggestions:
+          type: array
+          maxItems: 3
+          items: {$ref: '#/components/schemas/Suggestion'}
+          description: |
+            同日同场地、时长不变，从 08:00–22:00 的每个够长空闲窗口取最早一条，按开始时间升序截取。
+            仅 active 记录占用时段。建议无预占效力。
+    CapacityDetails:
+      type: object
+      additionalProperties: false
+      required: [capacity, attendees]
+      properties:
+        capacity: {type: integer, minimum: 1}
+        attendees: {type: integer, minimum: 1}
+  responses:
+    CurrentFlags:
+      description: 已保存的模拟开关模式
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/FeatureFlags'}
+    VenueNotFound:
+      description: 场地不存在
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                allOf:
+                  - $ref: '#/components/schemas/ErrorData'
+                  - properties:
+                      code: {type: string, enum: [VENUE_NOT_FOUND]}
+                      details: {$ref: '#/components/schemas/EmptyDetails'}
+    ValidationError:
+      description: 路径、查询或请求体未通过契约校验
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [error]
+            properties:
+              error:
+                allOf:
+                  - $ref: '#/components/schemas/ErrorData'
+                  - properties:
+                      code: {type: string, enum: [VALIDATION_ERROR]}
+                      details: {$ref: '#/components/schemas/EmptyDetails'}
