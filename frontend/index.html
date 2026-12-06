@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>校园场地预约</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body data-today="">
+  <aside class="sidebar">
+    <div class="brand"><span aria-hidden="true">校</span><div><strong>校园场地预约</strong><small>本机教学演示</small></div></div>
+    <nav aria-label="页面导航"><a href="#schedule">场地排期</a><a href="#my-bookings">我的预约</a></nav>
+    <div id="feature-controls"></div>
+  </aside>
+  <main>
+    <header class="page-header"><div><h1>场地调度台</h1><p>查看排期、创建或取消预约。</p></div><button id="new-booking" class="primary" type="button" disabled>＋ 新建预约</button></header>
+    <p id="page-status" class="message" role="status" aria-live="polite"></p>
+    <section id="schedule" class="panel" aria-labelledby="schedule-heading">
+      <div class="section-heading"><div><h2 id="schedule-heading">场地排期</h2><p>08:00–22:00 · UTC+08:00</p></div><label>排期日期<input id="schedule-date" type="date" required></label></div>
+      <div id="venues" class="venue-grid" aria-label="可预约场地"></div>
+      <div class="schedule-head"><h3 id="selected-venue">当日预约</h3><span id="active-count"></span></div>
+      <div class="day-scale" aria-hidden="true"><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span><span>22:00</span></div>
+      <div id="day-track" class="day-track" aria-label="活动预约时段"></div>
+      <div class="table-scroll" tabindex="0" aria-label="场地当日排期表">
+        <table><thead><tr><th scope="col">时段</th><th scope="col">预约</th><th scope="col">组织方</th><th scope="col">状态</th></tr></thead><tbody id="schedule-rows"></tbody></table>
+      </div>
+    </section>
+    <section id="my-bookings" class="panel" aria-labelledby="my-heading">
+      <div class="section-heading"><div><h2 id="my-heading">我的预约</h2><p>按组织方查看预约。演示环境无登录鉴权。</p></div>
+        <form id="my-filter" class="filter"><label>组织方<input name="organizer" id="my-organizer" placeholder="输入完整名称"></label><button type="submit">查询</button></form>
+      </div>
+      <div id="booking-filters"></div>
+      <div class="table-scroll" tabindex="0" aria-label="我的预约表">
+        <table><thead><tr><th scope="col">预约</th><th scope="col">场地</th><th scope="col">日期 / 时段</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead><tbody id="my-bookings-rows"></tbody></table>
+      </div>
+    </section>
+  </main>
+  <dialog id="booking-dialog" aria-labelledby="booking-heading">
+    <div class="dialog-heading"><h2 id="booking-heading">新建预约</h2><button type="button" data-close aria-label="关闭新建预约">×</button></div>
+    <form id="booking-form">
+      <div class="fields">
+        <label class="wide">预约标题<input name="title" required autofocus></label>
+        <label>组织方<input name="organizer" required></label><label>参与人数<input name="attendees" type="number" min="1" step="1" value="8" required></label>
+        <label>场地<select name="venue_id" required></select></label><label>预约日期<input name="date" type="date" required></label>
+        <label>开始时间<input name="start" type="time" required></label><label>结束时间<input name="end" type="time" required></label>
+      </div>
+      <div id="booking-priority"></div>
+      <div id="booking-error" class="error" role="alert"></div>
+      <div id="booking-suggestions"></div>
+      <div class="dialog-actions"><button type="button" data-close>返回</button><button type="submit" class="primary">提交预约</button></div>
+    </form>
+  </dialog>
+  <dialog id="cancel-dialog" aria-labelledby="cancel-heading">
+    <div class="dialog-heading"><h2 id="cancel-heading">确认取消预约</h2></div>
+    <p id="cancel-summary"></p>
+    <div id="cancel-error" class="error" role="alert"></div>
+    <div class="dialog-actions"><button type="button" data-close autofocus>保留预约</button><button type="button" id="confirm-cancel" class="danger">确认取消</button></div>
+  </dialog>
+</body>
+</html>
