@@ -311,6 +311,26 @@ input,select {
   text-indent: 4px;
 }
 
+.booking-query-filters,
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.booking-query-filters {
+  align-items: flex-end;
+  margin-bottom: 12px;
+}
+
+#booking-suggestions:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.suggestion-actions {
+  margin-top: 6px;
+}
+
 .table-scroll {
   overflow: auto;
 }

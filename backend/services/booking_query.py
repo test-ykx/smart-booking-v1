@@ -15,7 +15,12 @@ def get_venue(conn: Connection, venue_id: int) -> Row:
 
 
 def list_bookings(
-    conn: Connection, venue_id, date, status, organizer, priority
+    conn: Connection,
+    venue_id: int | None,
+    date: str | None,
+    status: str | None,
+    organizer: str | None,
+    priority: str | None,
 ) -> list[Row]:
     if venue_id is not None:
         get_venue(conn, venue_id)
@@ -27,7 +32,7 @@ def list_bookings(
            WHERE (:venue_id IS NULL OR venue_id = :venue_id)
              AND (:day_start IS NULL OR (start_at >= :day_start AND start_at < :day_end))
              AND (:status IS NULL OR status = :status)
-             AND (:organizer IS NULL OR organizer = :organizer)
+             AND (:organizer IS NULL OR organizer COLLATE BINARY = :organizer)
              AND (:priority IS NULL OR priority = :priority)
            ORDER BY start_at, id""",
         {
