@@ -10,7 +10,7 @@ const bookingForm = get('booking-form');
 const bookingDialog = get('booking-dialog');
 const cancelDialog = get('cancel-dialog');
 const organizerInput = get('my-organizer');
-const statusLabels = {active: '有效', cancelled: '已取消', preempted: '已抢占'};
+const statusLabels = {active: '有效', cancelled: '已取消', preempted: '已被抢占'};
 let venues = [];
 let selectedVenue;
 let myBookings = [];
@@ -36,6 +36,12 @@ function statusBadge(status) {
   return `<span class="badge">${escapeHtml(statusLabels[status] ?? status)}</span>`;
 }
 
+function bookingStatus(booking) {
+  const badge = statusBadge(booking.status);
+  if (booking.status !== 'preempted') return badge;
+  return `${badge}<small class="preempt-audit">原因：${escapeHtml(booking.preempt_reason)} · 高优预约 #${escapeHtml(booking.preempted_by)}</small>`;
+}
+
 async function loadSchedule() {
   const requestId = ++scheduleRequest;
   const rows = get('schedule-rows');
@@ -56,7 +62,7 @@ async function loadSchedule() {
     }).join('');
     rows.innerHTML = items.map(item => `<tr class="${item.status === 'active' ? '' : 'history'}">
       <td>${escapeHtml(intervalLabel(item))}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.organizer)}</td>
-      <td>${statusBadge(item.status)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">此场地当天暂无预约。</td></tr>';
+      <td>${bookingStatus(item)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">此场地当天暂无预约。</td></tr>';
   } catch (error) {
     if (requestId !== scheduleRequest) return;
     rows.innerHTML = '<tr><td colspan="4" class="empty">排期载入失败。</td></tr>';
@@ -80,7 +86,7 @@ async function loadMyBookings() {
       const action = item.status === 'active' ? `<button type="button" data-cancel="${escapeHtml(item.id)}" aria-label="取消${escapeHtml(item.title)}">取消预约</button>` : '—';
       return `<tr class="${item.status === 'active' ? '' : 'history'}"><td><strong>${escapeHtml(item.title)}</strong><br><small>${escapeHtml(item.organizer)}</small></td>
         <td>${escapeHtml(venue?.name)}</td><td>${escapeHtml(localDate(item.start_at))}<br><small>${escapeHtml(intervalLabel(item))}</small></td>
-        <td>${statusBadge(item.status)}</td><td>${action}</td></tr>`;
+        <td>${bookingStatus(item)}</td><td>${action}</td></tr>`;
     }).join('') || '<tr><td colspan="5" class="empty">没有匹配的预约。</td></tr>';
   } catch (error) {
     if (requestId !== myRequest) return;
