@@ -12,10 +12,15 @@
   <aside class="sidebar">
     <div class="brand"><span aria-hidden="true">校</span><div><strong>校园场地预约</strong><small>本机教学演示</small></div></div>
     <nav aria-label="页面导航"><a href="#schedule">场地排期</a><a href="#my-bookings">我的预约</a></nav>
-    <div id="feature-controls"></div>
   </aside>
   <main>
     <header class="page-header"><div><h1>场地调度台</h1><p>查看排期、创建或取消预约。</p></div><button id="new-booking" class="primary" type="button" disabled>＋ 新建预约</button></header>
+    <section id="feature-controls" class="panel feature-controls" aria-labelledby="feature-heading">
+      <div><h2 id="feature-heading">模拟灰度发布控制栏</h2><p>本机教学模拟，无登录和真实权限校验。</p></div>
+      <label>高优抢占发布范围<select id="urgent-mode" disabled><option value="off">关闭</option><option value="canary">管理员灰度</option><option value="all">全员开放</option></select></label>
+      <label>模拟操作角色<select id="urgent-role"><option>普通教师</option><option>教务处管理员</option></select></label>
+      <p id="urgent-status" role="status"></p>
+    </section>
     <p id="page-status" class="message" role="status" aria-live="polite"></p>
     <section id="schedule" class="panel" aria-labelledby="schedule-heading">
       <div class="section-heading"><div><h2 id="schedule-heading">场地排期</h2><p>08:00–22:00 · UTC+08:00</p></div><label>排期日期<input id="schedule-date" type="date" required></label></div>
@@ -46,8 +51,12 @@
         <label>场地<select name="venue_id" required></select></label><label>预约日期<input name="date" type="date" required></label>
         <label>开始时间<input name="start" type="time" required></label><label>结束时间<input name="end" type="time" required></label>
       </div>
-      <div id="booking-priority"></div>
+      <div id="booking-priority" hidden><label class="urgent-choice"><input type="checkbox" name="urgent">高优预约</label></div>
       <div id="booking-error" class="error" role="alert"></div>
+      <div id="preempt-confirmation" class="preempt-confirmation" hidden>
+        <p>请核对上方受影响的预约。确认后，原预约将释放时段并保留审计记录。</p>
+        <label>抢占原因<textarea name="preempt_reason" rows="3" disabled></textarea></label>
+      </div>
       <div id="booking-suggestions"></div>
       <div class="dialog-actions"><button type="button" data-close>返回</button><button type="submit" class="primary">提交预约</button></div>
     </form>

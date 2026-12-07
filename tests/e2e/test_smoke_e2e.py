@@ -169,3 +169,95 @@ def test_booking_conflict_and_cancellation_in_chromium(base_url):
             assert not page_errors, page_errors
         finally:
             browser.close()
+
+
+def test_canary_preemption_audit_and_stop_in_chromium(base_url):
+    headed = os.getenv("DEMO_HEADED") == "1"
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
+            headless=not headed, slow_mo=600 if headed else 0
+        )
+        try:
+            page = browser.new_page()
+            script_errors = []
+            page.on("pageerror", lambda error: script_errors.append(str(error)))
+            flags_url = f"{base_url}/api/feature-flags"
+            booking_url = f"{base_url}/api/bookings"
+            assert page.request.post(
+                flags_url, data={"ENABLE_URGENT_PREEMPT": "off"}
+            ).ok
+            page.goto(base_url)
+            hall = page.get_by_role("button", name="学术报告厅 120 人")
+            expect(hall).to_be_visible()
+            day = page.get_by_label("排期日期").input_value()
+            normal = {
+                "venue_id": 3,
+                "title": "待抢占排课",
+                "organizer": "演示抢占教学组",
+                "attendees": 10,
+                "start_at": f"{day}T11:00+08:00",
+                "end_at": f"{day}T12:00+08:00",
+            }
+            original = page.request.post(booking_url, data=normal)
+            assert original.status == 201, original.text()
+            hall.click()
+            mode = page.get_by_label("高优抢占发布范围")
+            role = page.get_by_label("模拟操作角色")
+            choice = page.get_by_label("高优预约", exact=True)
+            editor = page.get_by_role("dialog", name="新建预约")
+            open_editor = page.get_by_role("button", name="新建预约")
+            expect(mode).to_be_enabled()
+            mode.select_option("canary")
+            expect(page.locator("#urgent-status")).to_have_text("模拟灰度已保存。")
+            open_editor.click()
+            expect(choice).to_be_hidden()
+            page.get_by_role("button", name="关闭新建预约").click()
+            role.select_option(label="教务处管理员")
+            open_editor.click()
+            expect(choice).to_be_visible()
+            choice.check()
+            editor.get_by_label("预约标题").fill("高优教学调度")
+            editor.get_by_label("组织方").fill(normal["organizer"])
+            editor.get_by_label("开始时间").fill("11:00")
+            editor.get_by_label("结束时间").fill("12:00")
+            editor.get_by_role("button", name="提交预约").click()
+            feedback = page.locator("#booking-error")
+            expect(feedback).to_contain_text("PREEMPT_CONFIRM_REQUIRED")
+            expect(feedback).to_contain_text(normal["title"])
+            reason = editor.get_by_label("抢占原因")
+            expect(reason).to_be_visible()
+            expect(reason).to_have_attribute("required", "")
+            reason.fill("临时调整公开课")
+            editor.get_by_role("button", name="确认抢占").click()
+            expect(editor).to_be_hidden()
+            history = page.locator("#my-bookings-rows tr").filter(
+                has_text=normal["title"]
+            )
+            expect(history).to_have_class("history")
+            expect(history).to_contain_text("已被抢占")
+            expect(history).to_contain_text("临时调整公开课")
+            expect(page.locator("#day-track")).to_contain_text("高优教学调度")
+            expect(page.locator("#day-track")).not_to_contain_text(normal["title"])
+
+            mode.select_option("off")
+            expect(mode).to_be_enabled()
+            open_editor.click()
+            expect(choice).to_be_hidden()
+            denied = page.request.post(
+                booking_url,
+                data={
+                    **normal,
+                    "title": "关闭后的高优请求",
+                    "priority": "urgent",
+                    "role": "教务处管理员",
+                    "start_at": f"{day}T12:00+08:00",
+                    "end_at": f"{day}T13:00+08:00",
+                },
+            )
+            assert denied.status == 403
+            assert denied.json()["error"]["code"] == "FEATURE_DISABLED"
+            page.get_by_role("button", name="关闭新建预约").click()
+            expect(history).to_contain_text("临时调整公开课")
+            assert not script_errors, script_errors
+        finally:
+            browser.close()
