@@ -126,7 +126,19 @@ def test_overlap_reports_all_conflicts_sorted(client):
     failures = assert_error(
         client.post(BOOKINGS, json=booking("10:59", "11:59")), 409, "TIME_CONFLICT"
     )
-    assert set(failures) == {"conflicts"}
+    assert set(failures) == {"conflicts", "suggestions"}
+    assert failures["suggestions"] == [
+        {
+            "venue_id": 1,
+            "start_at": f"{DATE}T08:00+08:00",
+            "end_at": f"{DATE}T09:00+08:00",
+        },
+        {
+            "venue_id": 1,
+            "start_at": f"{DATE}T12:00+08:00",
+            "end_at": f"{DATE}T13:00+08:00",
+        },
+    ]
     assert [conflict["title"] for conflict in failures["conflicts"]] == [
         "教学协调会",
         "第二项",
